@@ -31,6 +31,9 @@ body[data-t="sepia"] .page canvas{filter:sepia(.45) contrast(.95)}
 #empty{margin:25vh 20px;line-height:1.8}
 .lbl{font-size:13px}
 input[type=file]{display:none}
+#nav{position:fixed;right:8px;top:50%;transform:translateY(-50%);z-index:9;display:none;flex-direction:column;gap:14px;transition:opacity .25s ease}
+#nav.hide{opacity:0;pointer-events:none}
+#nav button{width:48px;height:48px;border-radius:50%;padding:0;font-size:20px;background:var(--bar);border:1px solid var(--bd);opacity:.9;box-shadow:0 2px 8px #0004}
 #badge{position:fixed;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:5;background:#000a;color:#fff;font-size:12px;padding:3px 9px;border-radius:12px;pointer-events:none;display:none}
 </style>
 </head>
@@ -46,6 +49,7 @@ input[type=file]{display:none}
   <button id="th">🌓</button>
 </div>
 <div id="view"><div id="empty">Ketuk <b>📂 Buka</b> untuk memilih file PDF kitab/buku dari perangkat Anda.</div></div>
+<div id="nav"><button id="prev" aria-label="Halaman sebelumnya">▲</button><button id="next" aria-label="Halaman berikutnya">▼</button></div>
 <div id="badge"></div>
 
 <script>
@@ -57,13 +61,14 @@ pdfjsLib.GlobalWorkerOptions.workerSrc='pdf.worker.min.js';
 function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){return null;}}
 
 /* ===== header otomatis sembunyi (5 detik) ===== */
-function showBar(){bar.classList.remove('hide');clearTimeout(hideTm);hideTm=setTimeout(hideBar,5000);}
+function showBar(){bar.classList.remove('hide');$('nav').classList.remove('hide');clearTimeout(hideTm);hideTm=setTimeout(hideBar,5000);}
 function hideBar(){
   if(bar.contains(document.activeElement)&&document.activeElement.tagName==='INPUT'&&document.activeElement.type==='number'){hideTm=setTimeout(hideBar,5000);return;}
-  bar.classList.add('hide');
+  bar.classList.add('hide');$('nav').classList.add('hide');
 }
 ['touchstart','pointerdown','input','change','click'].forEach(ev=>bar.addEventListener(ev,()=>showBar(),{passive:true}));
-view.addEventListener('click',()=>{ if(bar.classList.contains('hide'))showBar(); else{clearTimeout(hideTm);bar.classList.add('hide');} });
+view.addEventListener('click',()=>{ if(bar.classList.contains('hide'))showBar(); else{clearTimeout(hideTm);bar.classList.add('hide');$('nav').classList.add('hide');} });
+$('nav').addEventListener('pointerdown',()=>showBar(),{passive:true});
 showBar();
 
 /* ===== tema, zoom, kualitas tersimpan ===== */
@@ -77,22 +82,33 @@ $('th').onclick=()=>setTheme(themes[(themes.indexOf(document.body.dataset.t)+1)%
 $('open').onclick=()=>$('file').click();
 $('q').onchange=()=>{store('pdfr:q',$('q').value);if(pdf)build(curPage);};
 
-$('file').onchange=async e=>{
-  const f=e.target.files[0];if(!f)return;
+async function openBlob(blob,name,size){
   stop();
-  key='pdfr:'+f.name+':'+f.size;
+  key='pdfr:'+name+':'+size;
   view.innerHTML='<div id="empty">Memuat…</div>';
   try{
     if(pdf){try{pdf.destroy();}catch(x){}}
-    const data=new Uint8Array(await f.arrayBuffer());
+    const data=new Uint8Array(await blob.arrayBuffer());
     pdf=await pdfjsLib.getDocument({data}).promise;
     $('tot').textContent='/ '+pdf.numPages;
     $('pg').max=pdf.numPages;
-    badge.style.display='block';
+    badge.style.display='block';$('nav').style.display='flex';
     await build(parseInt(store(key))||1);
-  }catch(err){view.innerHTML='<div id="empty">Gagal membuka file: '+(err&&err.message||err)+'</div>';}
+    return true;
+  }catch(err){view.innerHTML='<div id="empty">Gagal membuka file: '+(err&&err.message||err)+'</div>';return false;}
+}
+$('file').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  const ok=await openBlob(f,f.name,f.size);
+  if(ok)saveLast(f);
   e.target.value='';
 };
+
+/* ===== simpan file terakhir di penyimpanan aplikasi (IndexedDB) ===== */
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('pdfr',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
+async function saveLast(f){try{const db=await idb();db.transaction('f','readwrite').objectStore('f').put({blob:f,name:f.name,size:f.size},'last');if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}}
+async function loadLast(){try{const db=await idb();return await new Promise(res=>{const q=db.transaction('f').objectStore('f').get('last');q.onsuccess=()=>res(q.result);q.onerror=()=>res(null);});}catch(e){return null;}}
+loadLast().then(r=>{if(r&&r.blob)openBlob(r.blob,r.name,r.size);});
 
 async function build(goto){
   if(!pdf)return;
@@ -147,6 +163,8 @@ function jump(n){
   setCur(n);
 }
 function setCur(n){curPage=n;if(document.activeElement!==$('pg'))$('pg').value=n;store(key,n);badge.textContent=n+' / '+(pdf?pdf.numPages:'');}
+$('prev').onclick=()=>jump(curPage-1);
+$('next').onclick=()=>jump(curPage+1);
 $('go').onclick=()=>jump(parseInt($('pg').value));
 $('pg').onkeydown=e=>{if(e.key==='Enter'){jump(parseInt($('pg').value));$('pg').blur();}};
 
