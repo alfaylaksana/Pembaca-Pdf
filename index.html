@@ -34,6 +34,13 @@ input[type=file]{display:none}
 #nav{position:fixed;right:8px;top:50%;transform:translateY(-50%);z-index:9;display:none;flex-direction:column;gap:14px;transition:opacity .25s ease}
 #nav.hide{opacity:0;pointer-events:none}
 #nav button{width:48px;height:48px;border-radius:50%;padding:0;font-size:20px;background:var(--bar);border:1px solid var(--bd);opacity:.9;box-shadow:0 2px 8px #0004}
+#bm{position:fixed;inset:0;z-index:30;background:#0008;display:none;align-items:center;justify-content:center;padding:12px;box-sizing:border-box}
+#bm .card{background:var(--bar);color:var(--fg);border:1px solid var(--bd);border-radius:12px;width:100%;max-width:460px;max-height:75vh;overflow:auto;padding:12px;box-sizing:border-box;text-align:left}
+#bm .row{display:flex;gap:6px;align-items:center;justify-content:space-between;margin-bottom:10px}
+#bmn{flex:1;min-width:0}
+#bml .item{display:flex;gap:6px;margin-bottom:6px}
+#bml .go{flex:1;text-align:left}
+#bml .none{opacity:.7;font-size:14px}
 #badge{position:fixed;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:5;background:#000a;color:#fff;font-size:12px;padding:3px 9px;border-radius:12px;pointer-events:none;display:none}
 </style>
 </head>
@@ -46,10 +53,16 @@ input[type=file]{display:none}
   <button id="go">Loncat</button>
   <button id="zo">−</button><span class="lbl" id="zl">100%</span><button id="zi">+</button>
   <select id="q" title="Kualitas gambar"><option value="1">Hemat</option><option value="1.5">Normal</option><option value="2.5">Tajam</option></select>
+  <button id="bmo" title="Penanda halaman">🔖</button>
   <button id="th">🌓</button>
 </div>
 <div id="view"><div id="empty">Ketuk <b>📂 Buka</b> untuk memilih file PDF kitab/buku dari perangkat Anda.</div></div>
 <div id="nav"><button id="prev" aria-label="Halaman sebelumnya">▲</button><button id="next" aria-label="Halaman berikutnya">▼</button></div>
+<div id="bm"><div class="card">
+  <div class="row"><b>🔖 Penanda Halaman</b><button id="bmx">✕</button></div>
+  <div class="row"><input id="bmn" placeholder="Catatan (opsional)" maxlength="80"><button id="bma">+ Tandai hlm <span id="bmp">1</span></button></div>
+  <div id="bml"></div>
+</div></div>
 <div id="badge"></div>
 
 <script>
@@ -198,11 +211,40 @@ function tick(t){
   }
   requestAnimationFrame(tick);
 }
-function start(){if(!pdf)return;playing=true;$('play').textContent='⏸ Jeda';$('play').classList.add('on');last=performance.now();acc=0;requestAnimationFrame(tick);}
-function stop(){playing=false;$('play').textContent='▶ Gulir';$('play').classList.remove('on');}
+let wl=null;
+async function lockOn(){try{if('wakeLock' in navigator)wl=await navigator.wakeLock.request('screen');}catch(e){}}
+function lockOff(){try{if(wl){wl.release();wl=null;}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(playing&&document.visibilityState==='visible')lockOn();});
+function start(){if(!pdf)return;playing=true;lockOn();$('play').textContent='⏸ Jeda';$('play').classList.add('on');last=performance.now();acc=0;requestAnimationFrame(tick);}
+function stop(){playing=false;lockOff();$('play').textContent='▶ Gulir';$('play').classList.remove('on');}
 $('play').onclick=()=>playing?stop():start();
 $('spd').oninput=()=>store('pdfr:spd',$('spd').value);
 view.addEventListener('touchstart',()=>{if(playing)stop();},{passive:true});
+
+/* ===== penanda halaman (per kitab) ===== */
+function bmGet(){try{return JSON.parse(store(key+':bm')||'[]');}catch(e){return [];}}
+function bmSet(a){store(key+':bm',JSON.stringify(a));}
+function bmRender(){
+  const box=$('bml');box.innerHTML='';
+  const a=bmGet().sort((x,y)=>x.p-y.p);
+  if(!a.length){const d=document.createElement('div');d.className='none';d.textContent='Belum ada penanda untuk kitab ini.';box.appendChild(d);return;}
+  a.forEach(it=>{
+    const r=document.createElement('div');r.className='item';
+    const g=document.createElement('button');g.className='go';g.textContent='Hlm '+it.p+(it.n?' — '+it.n:'');
+    g.onclick=()=>{$('bm').style.display='none';jump(it.p);};
+    const x=document.createElement('button');x.textContent='🗑';x.setAttribute('aria-label','Hapus penanda');
+    x.onclick=()=>{bmSet(bmGet().filter(b=>b.p!==it.p));bmRender();};
+    r.appendChild(g);r.appendChild(x);box.appendChild(r);
+  });
+}
+$('bmo').onclick=()=>{if(!pdf)return;$('bmp').textContent=curPage;$('bmn').value='';bmRender();$('bm').style.display='flex';};
+$('bmx').onclick=()=>{$('bm').style.display='none';};
+$('bm').addEventListener('click',e=>{if(e.target===$('bm'))$('bm').style.display='none';});
+$('bma').onclick=()=>{
+  const a=bmGet().filter(b=>b.p!==curPage);
+  a.push({p:curPage,n:$('bmn').value.trim()});
+  bmSet(a);$('bmn').value='';bmRender();
+};
 
 /* ===== PWA: service worker ===== */
 if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
