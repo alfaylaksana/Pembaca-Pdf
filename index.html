@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Pembaca PDF Kitab</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script src="pdf.min.js"></script>
+<style>
+:root{--bg:#f4f1ea;--bar:#ffffff;--fg:#222;--ac:#0f766e;--bd:#d8d3c7}
+body[data-t="dark"]{--bg:#111;--bar:#1e1e1e;--fg:#e8e8e8;--bd:#333;--ac:#2dd4bf}
+body[data-t="sepia"]{--bg:#e9dcc0;--bar:#f3e9d2;--fg:#3b2f1c;--bd:#cdbd98}
+html,body{height:100%;margin:0;overflow:hidden}
+body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+#bar{position:fixed;top:0;left:0;right:0;z-index:10;background:var(--bar);border-bottom:1px solid var(--bd);
+  padding:calc(6px + env(safe-area-inset-top,0px)) 6px 6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;
+  transition:transform .25s ease,opacity .25s ease;box-shadow:0 2px 8px #0003}
+#bar.hide{transform:translateY(-110%);opacity:0;pointer-events:none}
+button,select,input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:6px 10px;min-height:38px}
+button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+#pg{width:56px;text-align:center}
+#spd{width:100px;padding:0}
+#view{position:absolute;inset:0;overflow:auto;-webkit-overflow-scrolling:touch;text-align:center;padding-top:env(safe-area-inset-top,0px);box-sizing:border-box}
+.page{margin:10px auto;background:#fff;box-shadow:0 1px 6px #0004}
+.page canvas{display:block;width:100%;height:100%}
+body[data-t="dark"] .page canvas{filter:invert(1) hue-rotate(180deg)}
+body[data-t="sepia"] .page canvas{filter:sepia(.45) contrast(.95)}
+#empty{margin:25vh 20px;line-height:1.8}
+.lbl{font-size:13px}
+input[type=file]{display:none}
+#badge{position:fixed;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:5;background:#000a;color:#fff;font-size:12px;padding:3px 9px;border-radius:12px;pointer-events:none;display:none}
+</style>
+</head>
+<body data-t="light">
+<div id="bar">
+  <button id="open">📂 Buka</button><input id="file" type="file" accept="application/pdf">
+  <button id="play">▶ Gulir</button>
+  <input id="spd" type="range" min="10" max="300" value="60" title="Kecepatan">
+  <span class="lbl">Hlm</span><input id="pg" type="number" min="1" value="1"><span class="lbl" id="tot">/ –</span>
+  <button id="go">Loncat</button>
+  <button id="zo">−</button><span class="lbl" id="zl">100%</span><button id="zi">+</button>
+  <select id="q" title="Kualitas gambar"><option value="1">Hemat</option><option value="1.5">Normal</option><option value="2.5">Tajam</option></select>
+  <button id="th">🌓</button>
+</div>
+<div id="view"><div id="empty">Ketuk <b>📂 Buka</b> untuk memilih file PDF kitab/buku dari perangkat Anda.</div></div>
+<div id="badge"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const view=$('view'),bar=$('bar'),badge=$('badge');
+let pdf=null,key='',zoom=1,pages=[],obs=null,playing=false,last=0,acc=0,curPage=1,hideTm=null;
+pdfjsLib.GlobalWorkerOptions.workerSrc='pdf.worker.min.js';
+
+function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){return null;}}
+
+/* ===== header otomatis sembunyi (5 detik) ===== */
+function showBar(){bar.classList.remove('hide');clearTimeout(hideTm);hideTm=setTimeout(hideBar,5000);}
+function hideBar(){
+  if(bar.contains(document.activeElement)&&document.activeElement.tagName==='INPUT'&&document.activeElement.type==='number'){hideTm=setTimeout(hideBar,5000);return;}
+  bar.classList.add('hide');
+}
+['touchstart','pointerdown','input','change','click'].forEach(ev=>bar.addEventListener(ev,()=>showBar(),{passive:true}));
+view.addEventListener('click',()=>{ if(bar.classList.contains('hide'))showBar(); else{clearTimeout(hideTm);bar.classList.add('hide');} });
+showBar();
+
+/* ===== tema, zoom, kualitas tersimpan ===== */
+const themes=['light','dark','sepia'];
+function setTheme(t){document.body.dataset.t=t;store('pdfr:theme',t);}
+setTheme(store('pdfr:theme')||'light');
+zoom=parseFloat(store('pdfr:zoom'))||1;$('zl').textContent=Math.round(zoom*100)+'%';
+$('spd').value=store('pdfr:spd')||60;
+$('q').value=store('pdfr:q')||'1.5';
+$('th').onclick=()=>setTheme(themes[(themes.indexOf(document.body.dataset.t)+1)%3]);
+$('open').onclick=()=>$('file').click();
+$('q').onchange=()=>{store('pdfr:q',$('q').value);if(pdf)build(curPage);};
+
+$('file').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  stop();
+  key='pdfr:'+f.name+':'+f.size;
+  view.innerHTML='<div id="empty">Memuat…</div>';
+  try{
+    if(pdf){try{pdf.destroy();}catch(x){}}
+    const data=new Uint8Array(await f.arrayBuffer());
+    pdf=await pdfjsLib.getDocument({data}).promise;
+    $('tot').textContent='/ '+pdf.numPages;
+    $('pg').max=pdf.numPages;
+    badge.style.display='block';
+    await build(parseInt(store(key))||1);
+  }catch(err){view.innerHTML='<div id="empty">Gagal membuka file: '+(err&&err.message||err)+'</div>';}
+  e.target.value='';
+};
+
+async function build(goto){
+  if(!pdf)return;
+  if(obs)obs.disconnect();
+  view.innerHTML='';pages=[];
+  const first=await pdf.getPage(1);
+  const w=Math.min(view.clientWidth-20,900)*zoom;
+  const v1=first.getViewport({scale:1});
+  /* render saat dekat layar, lepas dari memori saat jauh */
+  obs=new IntersectionObserver(es=>es.forEach(en=>{en.isIntersecting?render(en.target):unrender(en.target);}),{root:view,rootMargin:'1200px 0px'});
+  for(let i=1;i<=pdf.numPages;i++){
+    const d=document.createElement('div');d.className='page';d.dataset.n=i;
+    d.style.width=w+'px';d.style.height=(w*v1.height/v1.width)+'px';
+    view.appendChild(d);pages.push(d);obs.observe(d);
+  }
+  jump(goto||1);
+}
+
+async function render(d){
+  if(d.dataset.done)return;d.dataset.done='1';
+  try{
+    const p=await pdf.getPage(+d.dataset.n);
+    if(!d.dataset.done)return;
+    const w=parseFloat(d.style.width);
+    const base=p.getViewport({scale:1});
+    const sc=w/base.width;
+    let dpr=Math.min(parseFloat($('q').value)||1.5,window.devicePixelRatio||1.5);
+    let vp=p.getViewport({scale:sc*dpr});
+    const MAX=5e6; /* batas piksel per halaman, jaga memori */
+    if(vp.width*vp.height>MAX){dpr*=Math.sqrt(MAX/(vp.width*vp.height));vp=p.getViewport({scale:sc*dpr});}
+    const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+    d.style.height=(vp.height/dpr)+'px';
+    d.appendChild(c);
+    const task=p.render({canvasContext:c.getContext('2d'),viewport:vp});
+    d._task=task;
+    await task.promise;
+    p.cleanup();
+  }catch(e){/* dibatalkan karena sudah jauh dari layar */}
+}
+function unrender(d){
+  if(!d.dataset.done)return;
+  delete d.dataset.done;
+  if(d._task){try{d._task.cancel();}catch(e){}d._task=null;}
+  const c=d.querySelector('canvas');
+  if(c){c.width=0;c.height=0;c.remove();}
+}
+
+function jump(n){
+  if(!pdf)return;
+  n=Math.max(1,Math.min(pdf.numPages,n|0||1));
+  const el=pages[n-1];if(el)view.scrollTop=el.offsetTop-8;
+  setCur(n);
+}
+function setCur(n){curPage=n;if(document.activeElement!==$('pg'))$('pg').value=n;store(key,n);badge.textContent=n+' / '+(pdf?pdf.numPages:'');}
+$('go').onclick=()=>jump(parseInt($('pg').value));
+$('pg').onkeydown=e=>{if(e.key==='Enter'){jump(parseInt($('pg').value));$('pg').blur();}};
+
+let tm=null;
+view.addEventListener('scroll',()=>{
+  clearTimeout(tm);
+  tm=setTimeout(()=>{
+    if(!pages.length)return;
+    const mid=view.scrollTop+view.clientHeight*0.3;
+    let n=1;for(let i=0;i<pages.length;i++){if(pages[i].offsetTop<=mid)n=i+1;else break;}
+    setCur(n);
+  },120);
+});
+
+async function setZoom(z){
+  zoom=Math.max(0.5,Math.min(3,z));
+  $('zl').textContent=Math.round(zoom*100)+'%';store('pdfr:zoom',zoom);
+  await build(curPage);
+}
+$('zi').onclick=()=>setZoom(zoom+0.15);
+$('zo').onclick=()=>setZoom(zoom-0.15);
+
+/* ===== gulir otomatis ===== */
+function tick(t){
+  if(!playing)return;
+  acc+=((t-last)/1000)*$('spd').value;last=t;
+  const px=Math.floor(acc);
+  if(px>=1){
+    view.scrollTop+=px;acc-=px;
+    if(view.scrollTop+view.clientHeight>=view.scrollHeight-2){stop();return;}
+  }
+  requestAnimationFrame(tick);
+}
+function start(){if(!pdf)return;playing=true;$('play').textContent='⏸ Jeda';$('play').classList.add('on');last=performance.now();acc=0;requestAnimationFrame(tick);}
+function stop(){playing=false;$('play').textContent='▶ Gulir';$('play').classList.remove('on');}
+$('play').onclick=()=>playing?stop():start();
+$('spd').oninput=()=>store('pdfr:spd',$('spd').value);
+view.addEventListener('touchstart',()=>{if(playing)stop();},{passive:true});
+
+/* ===== PWA: service worker ===== */
+if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
+</script>
+</body>
+</html>
