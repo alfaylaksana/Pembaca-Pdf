@@ -22,6 +22,7 @@ body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg)}
 button,select,input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:6px 10px;min-height:38px}
 button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 #pg{width:56px;text-align:center}
+#play{min-width:92px}
 #spd{width:100px;padding:0}
 #view{position:absolute;inset:0;overflow:auto;-webkit-overflow-scrolling:touch;text-align:center;padding-top:env(safe-area-inset-top,0px);box-sizing:border-box}
 .page{margin:10px auto;background:#fff;box-shadow:0 1px 6px #0004}
@@ -219,7 +220,6 @@ function start(){if(!pdf)return;playing=true;lockOn();$('play').textContent='⏸
 function stop(){playing=false;lockOff();$('play').textContent='▶ Gulir';$('play').classList.remove('on');}
 $('play').onclick=()=>playing?stop():start();
 $('spd').oninput=()=>store('pdfr:spd',$('spd').value);
-view.addEventListener('touchstart',()=>{if(playing)stop();},{passive:true});
 
 /* ===== penanda halaman (per kitab) ===== */
 function bmGet(){try{return JSON.parse(store(key+':bm')||'[]');}catch(e){return [];}}
