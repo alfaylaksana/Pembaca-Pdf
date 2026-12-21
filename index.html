@@ -23,7 +23,8 @@ button,select,input{font:inherit;color:var(--fg);background:var(--bg);border:1px
 button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 #pg{width:56px;text-align:center}
 #play{min-width:92px}
-#spd{width:100px;padding:0}
+#spd{width:64px;text-align:center}
+#zl{width:60px;text-align:center}
 #view{position:absolute;inset:0;overflow:auto;-webkit-overflow-scrolling:touch;text-align:center;padding-top:env(safe-area-inset-top,0px);box-sizing:border-box}
 .page{margin:10px auto;background:#fff;box-shadow:0 1px 6px #0004}
 .page canvas{display:block;width:100%;height:100%}
@@ -48,11 +49,11 @@ input[type=file]{display:none}
 <body data-t="light">
 <div id="bar">
   <button id="open">📂 Buka</button><input id="file" type="file" accept="application/pdf">
-  <button id="play">▶ Gulir</button>
-  <input id="spd" type="range" min="10" max="300" value="60" title="Kecepatan">
+  <button id="play">▶︎ Gulir</button>
+  <input id="spd" type="number" min="1" max="2000" step="1" value="60" title="Kecepatan gulir (piksel per detik)"><span class="lbl">px/dtk</span>
   <span class="lbl">Hlm</span><input id="pg" type="number" min="1" value="1"><span class="lbl" id="tot">/ –</span>
   <button id="go">Loncat</button>
-  <button id="zo">−</button><span class="lbl" id="zl">100%</span><button id="zi">+</button>
+  <button id="zo">−</button><input id="zl" type="number" min="50" max="300" step="5" value="100" title="Zoom (persen)"><span class="lbl">%</span><button id="zi">+</button>
   <select id="q" title="Kualitas gambar"><option value="1">Hemat</option><option value="1.5">Normal</option><option value="2.5">Tajam</option></select>
   <button id="bmo" title="Penanda halaman">🔖</button>
   <button id="th">🌓</button>
@@ -89,7 +90,7 @@ showBar();
 const themes=['light','dark','sepia'];
 function setTheme(t){document.body.dataset.t=t;store('pdfr:theme',t);}
 setTheme(store('pdfr:theme')||'light');
-zoom=parseFloat(store('pdfr:zoom'))||1;$('zl').textContent=Math.round(zoom*100)+'%';
+zoom=parseFloat(store('pdfr:zoom'))||1;$('zl').value=Math.round(zoom*100);
 $('spd').value=store('pdfr:spd')||60;
 $('q').value=store('pdfr:q')||'1.5';
 $('th').onclick=()=>setTheme(themes[(themes.indexOf(document.body.dataset.t)+1)%3]);
@@ -195,16 +196,19 @@ view.addEventListener('scroll',()=>{
 
 async function setZoom(z){
   zoom=Math.max(0.5,Math.min(3,z));
-  $('zl').textContent=Math.round(zoom*100)+'%';store('pdfr:zoom',zoom);
+  $('zl').value=Math.round(zoom*100);store('pdfr:zoom',zoom);
   await build(curPage);
 }
-$('zi').onclick=()=>setZoom(zoom+0.15);
-$('zo').onclick=()=>setZoom(zoom-0.15);
+$('zi').onclick=()=>setZoom(zoom+0.1);
+$('zo').onclick=()=>setZoom(zoom-0.1);
+$('zl').onchange=()=>{const v=parseFloat($('zl').value);if(!v){$('zl').value=Math.round(zoom*100);return;}setZoom(v/100);};
+$('zl').onkeydown=e=>{if(e.key==='Enter')$('zl').blur();};
+$('spd').onkeydown=e=>{if(e.key==='Enter')$('spd').blur();};
 
 /* ===== gulir otomatis ===== */
 function tick(t){
   if(!playing)return;
-  acc+=((t-last)/1000)*$('spd').value;last=t;
+  acc+=((t-last)/1000)*(parseFloat($('spd').value)||0);last=t;
   const px=Math.floor(acc);
   if(px>=1){
     view.scrollTop+=px;acc-=px;
@@ -216,8 +220,8 @@ let wl=null;
 async function lockOn(){try{if('wakeLock' in navigator)wl=await navigator.wakeLock.request('screen');}catch(e){}}
 function lockOff(){try{if(wl){wl.release();wl=null;}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(playing&&document.visibilityState==='visible')lockOn();});
-function start(){if(!pdf)return;playing=true;lockOn();$('play').textContent='⏸ Jeda';$('play').classList.add('on');last=performance.now();acc=0;requestAnimationFrame(tick);}
-function stop(){playing=false;lockOff();$('play').textContent='▶ Gulir';$('play').classList.remove('on');}
+function start(){if(!pdf)return;playing=true;lockOn();$('play').textContent='❚❚ Jeda';$('play').classList.add('on');last=performance.now();acc=0;requestAnimationFrame(tick);}
+function stop(){playing=false;lockOff();$('play').textContent='▶︎ Gulir';$('play').classList.remove('on');}
 $('play').onclick=()=>playing?stop():start();
 $('spd').oninput=()=>store('pdfr:spd',$('spd').value);
 
