@@ -19,7 +19,8 @@ body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg)}
   padding:calc(6px + env(safe-area-inset-top,0px)) 6px 6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;
   transition:transform .25s ease,opacity .25s ease;box-shadow:0 2px 8px #0003}
 #bar.hide{transform:translateY(-110%);opacity:0;pointer-events:none}
-button,select,input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:6px 10px;min-height:38px}
+button,select,input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:0 10px;height:42px;min-height:0;box-sizing:border-box;line-height:1.2}
+input{background:#fff;color:#222}
 button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 #pg{width:56px;text-align:center}
 #play{min-width:92px}
