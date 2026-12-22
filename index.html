@@ -36,13 +36,18 @@ input[type=file]{display:none}
 #nav{position:fixed;right:8px;top:50%;transform:translateY(-50%);z-index:9;display:none;flex-direction:column;gap:14px;transition:opacity .25s ease}
 #nav.hide{opacity:0;pointer-events:none}
 #nav button{width:48px;height:48px;border-radius:50%;padding:0;font-size:20px;background:var(--bar);border:1px solid var(--bd);opacity:.9;box-shadow:0 2px 8px #0004}
-#bm,#lib,#sv{position:fixed;inset:0;z-index:30;background:#0008;display:none;align-items:center;justify-content:center;padding:12px;box-sizing:border-box}
-#bm .card,#lib .card,#sv .card{background:var(--bar);color:var(--fg);border:1px solid var(--bd);border-radius:12px;width:100%;max-width:460px;max-height:75vh;overflow:auto;padding:12px;box-sizing:border-box;text-align:left}
-#bm .row,#lib .row,#sv .row{display:flex;gap:6px;align-items:center;justify-content:space-between;margin-bottom:10px}
+#bm,#lib,#sv,#mgp{position:fixed;inset:0;z-index:30;background:#0008;display:none;align-items:center;justify-content:center;padding:12px;box-sizing:border-box}
+#bm .card,#lib .card,#sv .card,#mgp .card{background:var(--bar);color:var(--fg);border:1px solid var(--bd);border-radius:12px;width:100%;max-width:460px;max-height:75vh;overflow:auto;padding:12px;box-sizing:border-box;text-align:left}
+#bm .row,#lib .row,#sv .row,#mgp .row{display:flex;gap:6px;align-items:center;justify-content:space-between;margin-bottom:10px}
 #bmn{flex:1;min-width:0}
 #bml .item,#lbl .item{display:flex;gap:6px;margin-bottom:6px}
 #bml .go,#lbl .go{flex:1;text-align:left;overflow-wrap:anywhere}
 #lbl small{opacity:.75}
+#mgp .mg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+#mgp label{font-size:13px;display:block}
+#mgp input{width:100%;box-sizing:border-box;text-align:center}
+#mgp .row button{flex:1}
+#mgp .none{opacity:.75;font-size:13px;margin-bottom:10px}
 #svt{margin:0 0 12px;font-size:14px;overflow-wrap:anywhere}
 #sv .row button{flex:1}
 #bml .none,#lbl .none{opacity:.7;font-size:14px}
@@ -59,11 +64,23 @@ input[type=file]{display:none}
   <button id="zo">−</button><input id="zl" type="number" min="50" max="300" step="5" value="100" title="Zoom (persen)"><span class="lbl">%</span><button id="zi">+</button>
   <select id="q" title="Kualitas gambar"><option value="1">Hemat</option><option value="1.5">Normal</option><option value="2.5">Tajam</option></select>
   <button id="libo" title="Perpustakaan">📚</button>
+  <button id="mgo" title="Potong margin">✂️</button>
   <button id="bmo" title="Penanda halaman">🔖</button>
   <button id="th">🌓</button>
 </div>
 <div id="view"><div id="empty">Ketuk <b>📂 Buka</b> untuk memilih file PDF kitab/buku dari perangkat Anda.</div></div>
 <div id="nav"><button id="prev" aria-label="Halaman sebelumnya">▲</button><button id="next" aria-label="Halaman berikutnya">▼</button></div>
+<div id="mgp"><div class="card">
+  <div class="row"><b>✂️ Potong Margin</b><button id="mgx">✕</button></div>
+  <div class="none">Persen dari tepi halaman (0–40). Berlaku untuk kitab ini saja.</div>
+  <div class="mg">
+    <label>Atas<input id="mgt" type="number" min="0" max="40" step="1" value="0"></label>
+    <label>Bawah<input id="mgb" type="number" min="0" max="40" step="1" value="0"></label>
+    <label>Kiri<input id="mgl" type="number" min="0" max="40" step="1" value="0"></label>
+    <label>Kanan<input id="mgr" type="number" min="0" max="40" step="1" value="0"></label>
+  </div>
+  <div class="row"><button id="mgy">Terapkan</button><button id="mgz">Reset</button></div>
+</div></div>
 <div id="sv"><div class="card">
   <div class="row"><b>Simpan ke perpustakaan?</b></div>
   <p id="svt"></p>
@@ -86,6 +103,7 @@ const $=id=>document.getElementById(id);
 const view=$('view'),bar=$('bar'),badge=$('badge');
 let pdf=null,key='',zoom=1,pages=[],obs=null,playing=false,last=0,acc=0,curPage=1,hideTm=null;
 pdfjsLib.GlobalWorkerOptions.workerSrc='pdf.worker.min.js';
+let mg=[0,0,0,0]; /* margin potong (%): atas, bawah, kiri, kanan */
 
 function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){return null;}}
 
@@ -121,6 +139,7 @@ async function openBlob(blob,name,size){
     pdf=await pdfjsLib.getDocument({data}).promise;
     $('tot').textContent='/ '+pdf.numPages;
     store(key+':n',pdf.numPages);store(key+':t',Date.now());
+    try{const m=JSON.parse(store(key+':m'));mg=(Array.isArray(m)&&m.length===4)?m:[0,0,0,0];}catch(e){mg=[0,0,0,0];}
     $('pg').max=pdf.numPages;
     badge.style.display='block';$('nav').style.display='flex';
     await build(parseInt(store(key))||1);
@@ -213,7 +232,8 @@ async function build(goto){
   obs=new IntersectionObserver(es=>es.forEach(en=>{en.isIntersecting?render(en.target):unrender(en.target);}),{root:view,rootMargin:'1200px 0px'});
   for(let i=1;i<=pdf.numPages;i++){
     const d=document.createElement('div');d.className='page';d.dataset.n=i;
-    d.style.width=w+'px';d.style.height=(w*v1.height/v1.width)+'px';
+    const [mt,mb,ml,mr]=mg.map(x=>x/100);
+    d.style.width=w+'px';d.style.height=(w*(v1.height*(1-mt-mb))/(v1.width*(1-ml-mr)))+'px';
     view.appendChild(d);pages.push(d);obs.observe(d);
   }
   jump(goto||1);
@@ -226,13 +246,15 @@ async function render(d){
     if(!d.dataset.done)return;
     const w=parseFloat(d.style.width);
     const base=p.getViewport({scale:1});
-    const sc=w/base.width;
+    const [mt,mb,ml,mr]=mg.map(x=>x/100);
+    const cw=base.width*(1-ml-mr),ch=base.height*(1-mt-mb);
+    const sc=w/cw;
     let dpr=Math.min(parseFloat($('q').value)||1.5,window.devicePixelRatio||1.5);
-    let vp=p.getViewport({scale:sc*dpr});
     const MAX=5e6; /* batas piksel per halaman, jaga memori */
-    if(vp.width*vp.height>MAX){dpr*=Math.sqrt(MAX/(vp.width*vp.height));vp=p.getViewport({scale:sc*dpr});}
-    const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
-    d.style.height=(vp.height/dpr)+'px';
+    if(w*dpr*ch*sc*dpr>MAX)dpr*=Math.sqrt(MAX/(w*dpr*ch*sc*dpr));
+    const vp=p.getViewport({scale:sc*dpr,offsetX:-ml*base.width*sc*dpr,offsetY:-mt*base.height*sc*dpr});
+    const c=document.createElement('canvas');c.width=Math.round(w*dpr);c.height=Math.round(ch*sc*dpr);
+    d.style.height=(ch*sc)+'px';
     d.appendChild(c);
     const task=p.render({canvasContext:c.getContext('2d'),viewport:vp});
     d._task=task;
@@ -326,6 +348,20 @@ $('bma').onclick=()=>{
   a.push({p:curPage,n:$('bmn').value.trim()});
   bmSet(a);$('bmn').value='';bmRender();
 };
+
+/* ===== potong margin (per kitab) ===== */
+const mgk=['t','b','l','r'];
+$('mgo').onclick=()=>{if(!pdf)return;mgk.forEach((k,i)=>{$('mg'+k).value=mg[i];});$('mgp').style.display='flex';};
+$('mgx').onclick=()=>{$('mgp').style.display='none';};
+$('mgp').addEventListener('click',e=>{if(e.target===$('mgp'))$('mgp').style.display='none';});
+function applyMargin(){
+  mg=mgk.map(k=>Math.max(0,Math.min(40,parseFloat($('mg'+k).value)||0)));
+  store(key+':m',JSON.stringify(mg));
+  $('mgp').style.display='none';
+  build(curPage);
+}
+$('mgy').onclick=applyMargin;
+$('mgz').onclick=()=>{mgk.forEach(k=>{$('mg'+k).value=0;});applyMargin();};
 
 /* ===== PWA: service worker ===== */
 if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
