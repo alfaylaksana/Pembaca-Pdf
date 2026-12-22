@@ -19,7 +19,7 @@ body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--fg)}
   padding:calc(6px + env(safe-area-inset-top,0px)) 6px 6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;
   transition:transform .25s ease,opacity .25s ease;box-shadow:0 2px 8px #0003}
 #bar.hide{transform:translateY(-110%);opacity:0;pointer-events:none}
-button,select,input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:0 10px;height:42px;min-height:0;box-sizing:border-box;line-height:1.2}
+button,select,input{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:0 10px;height:36px;min-height:0;box-sizing:border-box;line-height:1.2}
 input{background:#fff;color:#222}
 button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 #pg{width:56px;text-align:center}
@@ -36,7 +36,7 @@ body[data-t="sepia"] .page canvas{filter:sepia(.45) contrast(.95)}
 input[type=file]{display:none}
 #nav{position:fixed;right:8px;top:50%;transform:translateY(-50%);z-index:9;display:none;flex-direction:column;gap:14px;transition:opacity .25s ease}
 #nav.hide{opacity:0;pointer-events:none}
-#nav button{width:48px;height:48px;border-radius:50%;padding:0;font-size:20px;background:var(--bar);border:1px solid var(--bd);opacity:.9;box-shadow:0 2px 8px #0004}
+#nav button{width:42px;height:42px;border-radius:50%;padding:0;font-size:20px;background:var(--bar);border:1px solid var(--bd);opacity:.9;box-shadow:0 2px 8px #0004}
 #bm,#lib,#sv,#mgp,#tp,#dpp{position:fixed;inset:0;z-index:30;background:#0008;display:none;align-items:center;justify-content:center;padding:12px;box-sizing:border-box}
 #bm .card,#lib .card,#sv .card,#mgp .card,#tp .card,#dpp .card{background:var(--bar);color:var(--fg);border:1px solid var(--bd);border-radius:12px;width:100%;max-width:460px;max-height:75vh;overflow:auto;padding:12px;box-sizing:border-box;text-align:left}
 #bm .row,#lib .row,#sv .row,#mgp .row,#tp .row,#dpp .row{display:flex;gap:6px;align-items:center;justify-content:space-between;margin-bottom:10px}
@@ -53,7 +53,7 @@ input[type=file]{display:none}
 #sq{flex:1;min-width:0}
 #sq+button{flex:0 0 auto!important}
 #tp .none{opacity:.75;font-size:13px;margin:6px 0}
-#toc button,#sres button{display:block;width:100%;height:auto;min-height:42px;padding:8px 10px;margin-bottom:6px;text-align:left;overflow-wrap:anywhere}
+#toc button,#sres button{display:block;width:100%;height:auto;min-height:36px;padding:8px 10px;margin-bottom:6px;text-align:left;overflow-wrap:anywhere}
 #sres span{display:block;font-size:14px;margin-top:2px}
 #dpp .row button{flex:1}
 #dpp .none{opacity:.75;font-size:13px;margin:6px 0 10px}
