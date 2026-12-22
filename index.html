@@ -37,9 +37,9 @@ input[type=file]{display:none}
 #nav{position:fixed;right:8px;top:50%;transform:translateY(-50%);z-index:9;display:none;flex-direction:column;gap:14px;transition:opacity .25s ease}
 #nav.hide{opacity:0;pointer-events:none}
 #nav button{width:48px;height:48px;border-radius:50%;padding:0;font-size:20px;background:var(--bar);border:1px solid var(--bd);opacity:.9;box-shadow:0 2px 8px #0004}
-#bm,#lib,#sv,#mgp{position:fixed;inset:0;z-index:30;background:#0008;display:none;align-items:center;justify-content:center;padding:12px;box-sizing:border-box}
-#bm .card,#lib .card,#sv .card,#mgp .card{background:var(--bar);color:var(--fg);border:1px solid var(--bd);border-radius:12px;width:100%;max-width:460px;max-height:75vh;overflow:auto;padding:12px;box-sizing:border-box;text-align:left}
-#bm .row,#lib .row,#sv .row,#mgp .row{display:flex;gap:6px;align-items:center;justify-content:space-between;margin-bottom:10px}
+#bm,#lib,#sv,#mgp,#tp{position:fixed;inset:0;z-index:30;background:#0008;display:none;align-items:center;justify-content:center;padding:12px;box-sizing:border-box}
+#bm .card,#lib .card,#sv .card,#mgp .card,#tp .card{background:var(--bar);color:var(--fg);border:1px solid var(--bd);border-radius:12px;width:100%;max-width:460px;max-height:75vh;overflow:auto;padding:12px;box-sizing:border-box;text-align:left}
+#bm .row,#lib .row,#sv .row,#mgp .row,#tp .row{display:flex;gap:6px;align-items:center;justify-content:space-between;margin-bottom:10px}
 #bmn{flex:1;min-width:0}
 #bml .item,#lbl .item{display:flex;gap:6px;margin-bottom:6px}
 #bml .go,#lbl .go{flex:1;text-align:left;overflow-wrap:anywhere}
@@ -49,6 +49,12 @@ input[type=file]{display:none}
 #mgp input{width:100%;box-sizing:border-box;text-align:center}
 #mgp .row button{flex:1}
 #mgp .none{opacity:.75;font-size:13px;margin-bottom:10px}
+#tp .row button{flex:1}
+#sq{flex:1;min-width:0}
+#sq+button{flex:0 0 auto!important}
+#tp .none{opacity:.75;font-size:13px;margin:6px 0}
+#toc button,#sres button{display:block;width:100%;height:auto;min-height:42px;padding:8px 10px;margin-bottom:6px;text-align:left;overflow-wrap:anywhere}
+#sres span{display:block;font-size:14px;margin-top:2px}
 #svt{margin:0 0 12px;font-size:14px;overflow-wrap:anywhere}
 #sv .row button{flex:1}
 #bml .none,#lbl .none{opacity:.7;font-size:14px}
@@ -65,12 +71,23 @@ input[type=file]{display:none}
   <button id="zo">−</button><input id="zl" type="number" min="50" max="300" step="5" value="100" title="Zoom (persen)"><span class="lbl">%</span><button id="zi">+</button>
   <select id="q" title="Kualitas gambar"><option value="1">Hemat</option><option value="1.5">Normal</option><option value="2.5">Tajam</option></select>
   <button id="libo" title="Perpustakaan">📚</button>
+  <button id="tpo" title="Daftar isi dan cari teks">📑</button>
   <button id="mgo" title="Potong margin">✂️</button>
   <button id="bmo" title="Penanda halaman">🔖</button>
   <button id="th">🌓</button>
 </div>
 <div id="view"><div id="empty">Ketuk <b>📂 Buka</b> untuk memilih file PDF kitab/buku dari perangkat Anda.</div></div>
 <div id="nav"><button id="prev" aria-label="Halaman sebelumnya">▲</button><button id="next" aria-label="Halaman berikutnya">▼</button></div>
+<div id="tp"><div class="card">
+  <div class="row"><b>📑 Daftar Isi dan Cari</b><button id="tpx" style="flex:0 0 auto">✕</button></div>
+  <div class="row"><button id="tab1" class="on">Daftar Isi</button><button id="tab2">Cari Teks</button></div>
+  <div id="toc"></div>
+  <div id="srch" style="display:none">
+    <div class="row"><input id="sq" type="search" dir="auto" placeholder="Kata yang dicari"><button id="sgo">Cari</button></div>
+    <div id="sst" class="none"></div>
+    <div id="sres"></div>
+  </div>
+</div></div>
 <div id="mgp"><div class="card">
   <div class="row"><b>✂️ Potong Margin</b><button id="mgx">✕</button></div>
   <div class="none">Persen dari tepi halaman (0–40). Berlaku untuk kitab ini saja.</div>
@@ -104,6 +121,7 @@ const $=id=>document.getElementById(id);
 const view=$('view'),bar=$('bar'),badge=$('badge');
 let pdf=null,key='',zoom=1,pages=[],obs=null,playing=false,last=0,acc=0,curPage=1,hideTm=null;
 pdfjsLib.GlobalWorkerOptions.workerSrc='pdf.worker.min.js';
+let ptexts=new Map(),tocPdf=null,stoken=0;
 let mg=[0,0,0,0]; /* margin potong (%): atas, bawah, kiri, kanan */
 
 function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){return null;}}
@@ -140,6 +158,7 @@ async function openBlob(blob,name,size){
     pdf=await pdfjsLib.getDocument({data}).promise;
     $('tot').textContent='/ '+pdf.numPages;
     store(key+':n',pdf.numPages);store(key+':t',Date.now());
+    ptexts=new Map();tocPdf=null;stoken++;$('toc').innerHTML='';$('sres').innerHTML='';$('sst').textContent='';
     try{const m=JSON.parse(store(key+':m'));mg=(Array.isArray(m)&&m.length===4)?m:[0,0,0,0];}catch(e){mg=[0,0,0,0];}
     $('pg').max=pdf.numPages;
     badge.style.display='block';$('nav').style.display='flex';$('close').style.display='';store('pdfr:closed','0');
@@ -351,6 +370,85 @@ $('bma').onclick=()=>{
   a.push({p:curPage,n:$('bmn').value.trim()});
   bmSet(a);$('bmn').value='';bmRender();
 };
+
+/* ===== daftar isi dan pencarian teks ===== */
+function showTab(n){
+  $('tab1').classList.toggle('on',n===1);$('tab2').classList.toggle('on',n===2);
+  $('toc').style.display=n===1?'':'none';$('srch').style.display=n===2?'':'none';
+  if(n===1)loadToc();else $('sq').focus();
+}
+function closeTp(){$('tp').style.display='none';stoken++;}
+$('tpo').onclick=()=>{if(!pdf)return;$('tp').style.display='flex';showTab($('tab2').classList.contains('on')?2:1);};
+$('tpx').onclick=closeTp;
+$('tp').addEventListener('click',e=>{if(e.target===$('tp'))closeTp();});
+$('tab1').onclick=()=>showTab(1);
+$('tab2').onclick=()=>showTab(2);
+
+async function destPage(cur,dest){
+  let d=dest;
+  if(typeof d==='string')d=await cur.getDestination(d);
+  if(!d||!d.length)return null;
+  const ref=d[0];
+  if(ref&&typeof ref==='object')return (await cur.getPageIndex(ref))+1;
+  if(Number.isInteger(ref))return ref+1;
+  return null;
+}
+async function loadToc(){
+  const box=$('toc'),cur=pdf;
+  if(!cur||tocPdf===cur)return;
+  box.textContent='Memuat…';
+  let ol=null;
+  try{ol=await cur.getOutline();}catch(e){}
+  if(cur!==pdf)return;
+  box.innerHTML='';tocPdf=cur;
+  if(!ol||!ol.length){const d=document.createElement('div');d.className='none';d.textContent='PDF ini tidak punya daftar isi bawaan. Gunakan tab "Cari Teks" atau tombol Loncat.';box.appendChild(d);return;}
+  const out=[];
+  (function walk(items,depth){for(const it of items){if(out.length>=500)return;out.push({t:it.title||'(tanpa judul)',d:it.dest,depth});if(it.items&&it.items.length)walk(it.items,depth+1);}})(ol,0);
+  out.forEach(it=>{
+    const b=document.createElement('button');b.textContent=it.t;b.dir='auto';
+    b.style.marginInlineStart=Math.min(it.depth,5)*14+'px';b.style.width='calc(100% - '+Math.min(it.depth,5)*14+'px)';
+    b.onclick=async()=>{
+      let pg=null;try{pg=it.d?await destPage(cur,it.d):null;}catch(e){}
+      if(pg){closeTp();jump(pg);}else{b.textContent=it.t+'  (tujuan tidak ditemukan)';}
+    };
+    box.appendChild(b);
+  });
+}
+
+/* normalisasi: buang harakat/tatwil, samakan bentuk huruf agar pencarian Arab lebih longgar */
+function norm(t){return t.replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[\u0622\u0623\u0625\u0671]/g,'\u0627').replace(/\u0649/g,'\u064A').replace(/\u0629/g,'\u0647').toLowerCase();}
+async function doSearch(){
+  const q=norm($('sq').value.trim());
+  if(!pdf||!q)return;
+  const my=++stoken,cur=pdf,N=cur.numPages,res=$('sres'),st=$('sst');
+  res.innerHTML='';let found=0,withText=0;
+  for(let i=1;i<=N;i++){
+    if(my!==stoken||cur!==pdf)return;
+    let t=ptexts.get(i);
+    if(t===undefined){
+      try{const p=await cur.getPage(i);const tc=await p.getTextContent();t=norm(tc.items.map(x=>x.str).join(' '));p.cleanup();}catch(e){t='';}
+      ptexts.set(i,t);
+    }
+    if(t.trim())withText++;
+    const idx=t.indexOf(q);
+    if(idx>=0&&found<200){
+      found++;
+      const b=document.createElement('button');
+      const h=document.createElement('b');h.textContent='Hlm '+i;
+      const sp=document.createElement('span');sp.dir='auto';
+      sp.textContent='…'+t.slice(Math.max(0,idx-30),Math.min(t.length,idx+q.length+40)).replace(/\s+/g,' ')+'…';
+      b.append(h,sp);
+      b.onclick=()=>{closeTp();jump(i);};
+      res.appendChild(b);
+    }
+    if(i%5===0||i===N){st.textContent='Mencari… hlm '+i+' / '+N+' · ditemukan di '+found+' halaman';await new Promise(r=>setTimeout(r));}
+  }
+  if(!withText)st.textContent='PDF ini tampaknya hasil scan (tanpa teks), jadi tidak bisa dicari.';
+  else if(!found)st.textContent='Tidak ditemukan.';
+  else st.textContent='Selesai: ditemukan di '+found+' halaman'+(found>=200?' (200 pertama)':'')+'.';
+}
+$('sgo').onclick=doSearch;
+$('sq').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('sq').blur();doSearch();}};
 
 /* ===== potong margin (per kitab) ===== */
 const mgk=['t','b','l','r'];
