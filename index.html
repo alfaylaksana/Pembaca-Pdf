@@ -56,7 +56,7 @@ input[type=file]{display:none}
 </head>
 <body data-t="light">
 <div id="bar">
-  <button id="open">📂 Buka</button><input id="file" type="file" accept="application/pdf">
+  <button id="open">📂 Buka</button><button id="close" style="display:none">✕ Tutup</button><input id="file" type="file" accept="application/pdf">
   <button id="play">▶︎ Gulir</button>
   <input id="spd" type="number" min="1" max="2000" step="1" value="60" title="Kecepatan gulir (piksel per detik)"><span class="lbl">px/dtk</span>
   <span class="lbl">Hlm</span><input id="pg" type="number" min="1" value="1"><span class="lbl" id="tot">/ –</span>
@@ -141,7 +141,7 @@ async function openBlob(blob,name,size){
     store(key+':n',pdf.numPages);store(key+':t',Date.now());
     try{const m=JSON.parse(store(key+':m'));mg=(Array.isArray(m)&&m.length===4)?m:[0,0,0,0];}catch(e){mg=[0,0,0,0];}
     $('pg').max=pdf.numPages;
-    badge.style.display='block';$('nav').style.display='flex';
+    badge.style.display='block';$('nav').style.display='flex';$('close').style.display='';store('pdfr:closed','0');
     await build(parseInt(store(key))||1);
     return true;
   }catch(err){view.innerHTML='<div id="empty">Gagal membuka file: '+(err&&err.message||err)+'</div>';return false;}
@@ -170,6 +170,7 @@ async function startup(){
     if(o&&o.blob){await saveBook(o.blob,o.name,o.size);try{const db=await idb();db.transaction('f','readwrite').objectStore('f').delete('last');}catch(e){}b=await allBooks();}
   }
   if(!b.length)return;
+  if(store('pdfr:closed')==='1')return;
   b.sort((x,y)=>tOf(y)-tOf(x));
   openBlob(b[0].blob,b[0].name,b[0].size);
 }
@@ -214,8 +215,9 @@ function closeCurrent(){
   try{pdf.destroy();}catch(e){}
   pdf=null;pages=[];key='';
   view.innerHTML='<div id="empty">Ketuk <b>📚</b> untuk memilih kitab, atau <b>📂 Buka</b> untuk menambah file PDF.</div>';
-  badge.style.display='none';$('nav').style.display='none';$('tot').textContent='/ –';
+  badge.style.display='none';$('nav').style.display='none';$('close').style.display='none';$('tot').textContent='/ –';
 }
+$('close').onclick=()=>{if(!pdf)return;store('pdfr:closed','1');closeCurrent();showBar();};
 $('libo').onclick=()=>{libRender();$('lib').style.display='flex';};
 $('libx').onclick=()=>{$('lib').style.display='none';};
 $('lib').addEventListener('click',e=>{if(e.target===$('lib'))$('lib').style.display='none';});
