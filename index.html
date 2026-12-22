@@ -36,13 +36,16 @@ input[type=file]{display:none}
 #nav{position:fixed;right:8px;top:50%;transform:translateY(-50%);z-index:9;display:none;flex-direction:column;gap:14px;transition:opacity .25s ease}
 #nav.hide{opacity:0;pointer-events:none}
 #nav button{width:48px;height:48px;border-radius:50%;padding:0;font-size:20px;background:var(--bar);border:1px solid var(--bd);opacity:.9;box-shadow:0 2px 8px #0004}
-#bm{position:fixed;inset:0;z-index:30;background:#0008;display:none;align-items:center;justify-content:center;padding:12px;box-sizing:border-box}
-#bm .card{background:var(--bar);color:var(--fg);border:1px solid var(--bd);border-radius:12px;width:100%;max-width:460px;max-height:75vh;overflow:auto;padding:12px;box-sizing:border-box;text-align:left}
-#bm .row{display:flex;gap:6px;align-items:center;justify-content:space-between;margin-bottom:10px}
+#bm,#lib,#sv{position:fixed;inset:0;z-index:30;background:#0008;display:none;align-items:center;justify-content:center;padding:12px;box-sizing:border-box}
+#bm .card,#lib .card,#sv .card{background:var(--bar);color:var(--fg);border:1px solid var(--bd);border-radius:12px;width:100%;max-width:460px;max-height:75vh;overflow:auto;padding:12px;box-sizing:border-box;text-align:left}
+#bm .row,#lib .row,#sv .row{display:flex;gap:6px;align-items:center;justify-content:space-between;margin-bottom:10px}
 #bmn{flex:1;min-width:0}
-#bml .item{display:flex;gap:6px;margin-bottom:6px}
-#bml .go{flex:1;text-align:left}
-#bml .none{opacity:.7;font-size:14px}
+#bml .item,#lbl .item{display:flex;gap:6px;margin-bottom:6px}
+#bml .go,#lbl .go{flex:1;text-align:left;overflow-wrap:anywhere}
+#lbl small{opacity:.75}
+#svt{margin:0 0 12px;font-size:14px;overflow-wrap:anywhere}
+#sv .row button{flex:1}
+#bml .none,#lbl .none{opacity:.7;font-size:14px}
 #badge{position:fixed;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:5;background:#000a;color:#fff;font-size:12px;padding:3px 9px;border-radius:12px;pointer-events:none;display:none}
 </style>
 </head>
@@ -55,11 +58,22 @@ input[type=file]{display:none}
   <button id="go">Loncat</button>
   <button id="zo">−</button><input id="zl" type="number" min="50" max="300" step="5" value="100" title="Zoom (persen)"><span class="lbl">%</span><button id="zi">+</button>
   <select id="q" title="Kualitas gambar"><option value="1">Hemat</option><option value="1.5">Normal</option><option value="2.5">Tajam</option></select>
+  <button id="libo" title="Perpustakaan">📚</button>
   <button id="bmo" title="Penanda halaman">🔖</button>
   <button id="th">🌓</button>
 </div>
 <div id="view"><div id="empty">Ketuk <b>📂 Buka</b> untuk memilih file PDF kitab/buku dari perangkat Anda.</div></div>
 <div id="nav"><button id="prev" aria-label="Halaman sebelumnya">▲</button><button id="next" aria-label="Halaman berikutnya">▼</button></div>
+<div id="sv"><div class="card">
+  <div class="row"><b>Simpan ke perpustakaan?</b></div>
+  <p id="svt"></p>
+  <div class="row"><button id="svy">Simpan</button><button id="svx">Jangan simpan</button></div>
+</div></div>
+<div id="lib"><div class="card">
+  <div class="row"><b>📚 Perpustakaan</b><button id="libx">✕</button></div>
+  <div class="row"><button id="liba">📂 Tambah kitab</button></div>
+  <div id="lbl"></div>
+</div></div>
 <div id="bm"><div class="card">
   <div class="row"><b>🔖 Penanda Halaman</b><button id="bmx">✕</button></div>
   <div class="row"><input id="bmn" placeholder="Catatan (opsional)" maxlength="80"><button id="bma">+ Tandai hlm <span id="bmp">1</span></button></div>
@@ -106,6 +120,7 @@ async function openBlob(blob,name,size){
     const data=new Uint8Array(await blob.arrayBuffer());
     pdf=await pdfjsLib.getDocument({data}).promise;
     $('tot').textContent='/ '+pdf.numPages;
+    store(key+':n',pdf.numPages);store(key+':t',Date.now());
     $('pg').max=pdf.numPages;
     badge.style.display='block';$('nav').style.display='flex';
     await build(parseInt(store(key))||1);
@@ -115,15 +130,77 @@ async function openBlob(blob,name,size){
 $('file').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;
   const ok=await openBlob(f,f.name,f.size);
-  if(ok)saveLast(f);
+  if(ok&&!(await getBook(f.name+':'+f.size))&&await askSave(f))saveBook(f,f.name,f.size);
   e.target.value='';
 };
 
-/* ===== simpan file terakhir di penyimpanan aplikasi (IndexedDB) ===== */
-function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('pdfr',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
-async function saveLast(f){try{const db=await idb();db.transaction('f','readwrite').objectStore('f').put({blob:f,name:f.name,size:f.size},'last');if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}}
-async function loadLast(){try{const db=await idb();return await new Promise(res=>{const q=db.transaction('f').objectStore('f').get('last');q.onsuccess=()=>res(q.result);q.onerror=()=>res(null);});}catch(e){return null;}}
-loadLast().then(r=>{if(r&&r.blob)openBlob(r.blob,r.name,r.size);});
+/* ===== perpustakaan: banyak kitab di penyimpanan aplikasi (IndexedDB) ===== */
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('pdfr',2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('f'))d.createObjectStore('f');if(!d.objectStoreNames.contains('books'))d.createObjectStore('books',{keyPath:'id'});};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
+function req(r){return new Promise(res=>{r.onsuccess=()=>res(r.result);r.onerror=()=>res(null);});}
+async function allBooks(){try{const db=await idb();return (await req(db.transaction('books').objectStore('books').getAll()))||[];}catch(e){return [];}}
+async function getBook(id){try{const db=await idb();return await req(db.transaction('books').objectStore('books').get(id));}catch(e){return null;}}
+async function saveBook(blob,name,size){try{const id=name+':'+size;if(await getBook(id))return;const db=await idb();db.transaction('books','readwrite').objectStore('books').put({id,name,size,added:Date.now(),blob});if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}}
+async function delBook(id){try{const db=await idb();db.transaction('books','readwrite').objectStore('books').delete(id);}catch(e){}}
+async function loadOld(){try{const db=await idb();return await req(db.transaction('f').objectStore('f').get('last'));}catch(e){return null;}}
+const tOf=x=>parseInt(store('pdfr:'+x.id+':t'))||x.added||0;
+
+async function startup(){
+  let b=await allBooks();
+  if(!b.length){ /* pindahkan kitab tunggal dari versi lama */
+    const o=await loadOld();
+    if(o&&o.blob){await saveBook(o.blob,o.name,o.size);try{const db=await idb();db.transaction('f','readwrite').objectStore('f').delete('last');}catch(e){}b=await allBooks();}
+  }
+  if(!b.length)return;
+  b.sort((x,y)=>tOf(y)-tOf(x));
+  openBlob(b[0].blob,b[0].name,b[0].size);
+}
+startup();
+
+function askSave(f){return new Promise(res=>{
+  $('svt').textContent=f.name+' · '+fmtMB(f.size)+'. Disimpan = bisa dibuka otomatis, tapi memakai ruang aplikasi sebesar itu.';
+  $('sv').style.display='flex';
+  const done=v=>{$('sv').style.display='none';res(v);};
+  $('svy').onclick=()=>done(true);$('svx').onclick=()=>done(false);
+});}
+function fmtMB(n){return (n/1048576).toFixed(1)+' MB';}
+async function libRender(){
+  const box=$('lbl');box.innerHTML='';
+  const b=await allBooks();
+  if(!b.length){const d=document.createElement('div');d.className='none';d.textContent='Belum ada kitab tersimpan. Ketuk "Tambah kitab".';box.appendChild(d);return;}
+  b.sort((x,y)=>tOf(y)-tOf(x));
+  let total=0;
+  b.forEach(bk=>{
+    total+=bk.size;
+    const k='pdfr:'+bk.id,pg=store(k)||1,n=store(k+':n');
+    const r=document.createElement('div');r.className='item';
+    const g=document.createElement('button');g.className='go';
+    const t1=document.createElement('span');t1.textContent=(k===key?'✓ ':'')+bk.name;
+    const t2=document.createElement('small');t2.textContent='Hlm '+pg+(n?' / '+n:'')+' · '+fmtMB(bk.size);
+    g.append(t1,document.createElement('br'),t2);
+    g.onclick=()=>{$('lib').style.display='none';openFromLib(bk.id);};
+    const x=document.createElement('button');x.textContent='🗑';x.setAttribute('aria-label','Hapus kitab');
+    x.onclick=async()=>{
+      if(!confirm('Hapus "'+bk.name+'" dari perpustakaan?\n(Halaman terakhir dan penanda tetap tersimpan.)'))return;
+      await delBook(bk.id);
+      if(k===key)closeCurrent();
+      libRender();
+    };
+    r.appendChild(g);r.appendChild(x);box.appendChild(r);
+  });
+  const tt=document.createElement('div');tt.className='none';tt.textContent='Total: '+fmtMB(total)+' ('+b.length+' kitab)';box.appendChild(tt);
+}
+async function openFromLib(id){const r=await getBook(id);if(r)openBlob(r.blob,r.name,r.size);}
+function closeCurrent(){
+  stop();if(obs)obs.disconnect();
+  try{pdf.destroy();}catch(e){}
+  pdf=null;pages=[];key='';
+  view.innerHTML='<div id="empty">Ketuk <b>📚</b> untuk memilih kitab, atau <b>📂 Buka</b> untuk menambah file PDF.</div>';
+  badge.style.display='none';$('nav').style.display='none';$('tot').textContent='/ –';
+}
+$('libo').onclick=()=>{libRender();$('lib').style.display='flex';};
+$('libx').onclick=()=>{$('lib').style.display='none';};
+$('lib').addEventListener('click',e=>{if(e.target===$('lib'))$('lib').style.display='none';});
+$('liba').onclick=()=>{$('lib').style.display='none';$('file').click();};
 
 async function build(goto){
   if(!pdf)return;
